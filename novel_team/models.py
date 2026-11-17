@@ -13,6 +13,7 @@ class Character:
     name: str
     description: str
     role: str  # protagonist | antagonist | supporting
+    visual: str = ""  # 漫画用の外見設定（英語。画像生成プロンプトに使用）
 
 
 @dataclass
@@ -38,6 +39,48 @@ class Chapter:
 
 
 @dataclass
+class Dialogue:
+    speaker: str
+    text: str
+
+
+@dataclass
+class Panel:
+    scene: str  # 画像生成用の場面描写（英語）
+    shot: str = "medium shot"
+    characters: list[str] = field(default_factory=list)
+    dialogues: list[Dialogue] = field(default_factory=list)
+    narration: str = ""
+    image_path: str = ""
+
+    @classmethod
+    def from_dict(cls, d: dict) -> Panel:
+        return cls(
+            scene=d["scene"],
+            shot=d.get("shot", "medium shot"),
+            characters=d.get("characters", []),
+            dialogues=[Dialogue(**x) for x in d.get("dialogues", [])],
+            narration=d.get("narration", ""),
+            image_path=d.get("image_path", ""),
+        )
+
+
+@dataclass
+class MangaPage:
+    number: int
+    panels: list[Panel] = field(default_factory=list)
+    image_path: str = ""
+
+    @classmethod
+    def from_dict(cls, d: dict) -> MangaPage:
+        return cls(
+            number=d["number"],
+            panels=[Panel.from_dict(p) for p in d.get("panels", [])],
+            image_path=d.get("image_path", ""),
+        )
+
+
+@dataclass
 class StoryBible:
     genre: str
     premise: str
@@ -48,6 +91,8 @@ class StoryBible:
     foreshadows: list[Foreshadow] = field(default_factory=list)
     outline: list[ChapterOutline] = field(default_factory=list)
     chapters: dict[str, Chapter] = field(default_factory=dict)
+    art_style: str = ""
+    manga: dict[str, list[MangaPage]] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -60,6 +105,8 @@ class StoryBible:
             "foreshadows": [asdict(f) for f in self.foreshadows],
             "outline": [asdict(o) for o in self.outline],
             "chapters": {k: asdict(v) for k, v in self.chapters.items()},
+            "art_style": self.art_style,
+            "manga": {k: [asdict(p) for p in v] for k, v in self.manga.items()},
         }
 
     @classmethod
@@ -83,6 +130,10 @@ class StoryBible:
             for o in data.get("outline", [])
         ]
         bible.chapters = {k: Chapter(**v) for k, v in data.get("chapters", {}).items()}
+        bible.art_style = data.get("art_style", "")
+        bible.manga = {
+            k: [MangaPage.from_dict(p) for p in v] for k, v in data.get("manga", {}).items()
+        }
         return bible
 
     def save(self, path: str = STATE_FILE) -> None:

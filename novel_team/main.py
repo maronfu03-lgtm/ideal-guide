@@ -3,7 +3,7 @@ import os
 import sys
 
 from models import STATE_FILE, StoryBible
-from pipeline import init_pipeline, write_pipeline
+from pipeline import init_pipeline, manga_pipeline, write_pipeline
 
 
 def cmd_init(args: argparse.Namespace) -> None:
@@ -27,6 +27,30 @@ def cmd_write(args: argparse.Namespace) -> None:
         [o.chapter for o in bible.outline] if args.all else [args.chapter]
     )
     write_pipeline(bible, chapter_nums)
+
+
+def cmd_manga(args: argparse.Namespace) -> None:
+    if not os.environ.get("OPENAI_API_KEY"):
+        print("エラー: OPENAI_API_KEY 環境変数が設定されていません（画像生成に必要です）。")
+        sys.exit(1)
+    bible = StoryBible.load()
+    if bible is None:
+        print(f"エラー: {STATE_FILE} が見つかりません。先に 'init' と 'write' を実行してください。")
+        sys.exit(1)
+
+    chapter_nums = (
+        sorted(int(k) for k in bible.chapters) if args.all else [args.chapter]
+    )
+    manga_pipeline(
+        bible,
+        chapter_nums,
+        max_pages=args.pages,
+        quality=args.quality,
+        style=args.style,
+        font_path=args.font,
+        out_root=args.out,
+        redo_storyboard=args.redo_storyboard,
+    )
 
 
 def cmd_export(args: argparse.Namespace) -> None:
@@ -86,6 +110,20 @@ def main() -> None:
     g.add_argument("--all", action="store_true", help="未執筆の全章を執筆する")
     g.add_argument("--chapter", type=int, help="指定した1章を執筆する")
 
+    p_manga = sub.add_parser("manga", help="執筆済みの章を画像生成で漫画にする")
+    gm = p_manga.add_mutually_exclusive_group(required=True)
+    gm.add_argument("--all", action="store_true", help="執筆済みの全章を漫画化する")
+    gm.add_argument("--chapter", type=int, help="指定した1章を漫画化する")
+    p_manga.add_argument("--pages", type=int, default=4, help="1章あたりの最大ページ数（既定: 4）")
+    p_manga.add_argument(
+        "--quality", choices=["low", "medium", "high"], default="medium",
+        help="画像の品質（高いほどコスト増。既定: medium）",
+    )
+    p_manga.add_argument("--style", default="", help="画風の指定（例: '少年漫画風、白黒、スクリーントーン'）")
+    p_manga.add_argument("--font", default=None, help="セリフ用の日本語フォントファイルのパス")
+    p_manga.add_argument("--out", default="manga", help="出力ディレクトリ（既定: manga）")
+    p_manga.add_argument("--redo-storyboard", action="store_true", help="ネームを作り直す")
+
     p_export = sub.add_parser("export", help="Markdownに出力する")
     p_export.add_argument("--out", required=True, help="出力ファイルパス")
 
@@ -95,6 +133,8 @@ def main() -> None:
         cmd_init(args)
     elif args.command == "write":
         cmd_write(args)
+    elif args.command == "manga":
+        cmd_manga(args)
     elif args.command == "export":
         cmd_export(args)
     else:
